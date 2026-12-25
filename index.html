@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Taiwan Night Market Games 台灣夜市遊戲</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans TC",sans-serif;
+    background:radial-gradient(1200px 600px at 50% -10%,#3b1d5e 0%,#1b1035 55%,#0d0820 100%);
+    color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:12px}
+  h1{margin:6px 0 2px;font-size:clamp(22px,5vw,34px);letter-spacing:.5px;text-align:center;
+    background:linear-gradient(90deg,#ffd166,#ff6b9d,#4ecdc4);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{opacity:.85;font-size:14px;margin-bottom:10px;text-align:center}
+  .hud{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:10px}
+  .pill{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);border-radius:999px;
+    padding:6px 14px;font-weight:700;font-size:15px;backdrop-filter:blur(4px)}
+  .pill b{color:#ffd166}
+  .tabs{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+  .tab{border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;
+    padding:10px 16px;border-radius:14px;font-size:16px;font-weight:700;cursor:pointer;transition:.15s}
+  .tab small{display:block;font-size:11px;font-weight:500;opacity:.8}
+  .tab.active{background:linear-gradient(135deg,#ff6b9d,#ff9a3d);border-color:#ffd166;transform:translateY(-2px);
+    box-shadow:0 8px 20px rgba(255,107,157,.45)}
+  .stage{width:min(94vw,440px);border-radius:20px;overflow:hidden;
+    box-shadow:0 20px 50px rgba(0,0,0,.55),0 0 0 3px rgba(255,209,102,.35)}
+  canvas{display:block;width:100%;height:auto;touch-action:none;cursor:pointer;background:#221145}
+  .controls{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;justify-content:center}
+  .btn{border:none;border-radius:999px;padding:13px 26px;font-size:17px;font-weight:800;cursor:pointer;color:#2a1400;
+    background:linear-gradient(135deg,#ffd166,#ff9a3d);box-shadow:0 8px 20px rgba(255,154,61,.4);transition:.15s}
+  .btn:active{transform:scale(.96)}
+  .btn.ghost{background:rgba(255,255,255,.12);color:#fff;box-shadow:none;border:1px solid rgba(255,255,255,.3)}
+  .hint{margin-top:10px;font-size:14px;opacity:.9;text-align:center;max-width:440px;line-height:1.5}
+  .msg{min-height:24px;margin-top:6px;font-size:17px;font-weight:800;color:#ffd166;text-align:center}
+  footer{margin-top:14px;font-size:12px;opacity:.55;text-align:center}
+</style>
+</head>
+<body>
+<h1>🏮 Taiwan Night Market 台灣夜市</h1>
+<div class="sub">Mini-Game Collection 夜市小遊戲合集</div>
+
+<div class="hud">
+  <div class="pill">⭐ Score 分數 <b id="score">0</b></div>
+  <div class="pill">🏆 Best 最高 <b id="best">0</b></div>
+  <div class="pill" id="leftPill">🎱 Balls 彈珠 <b id="left">10</b></div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-game="pinball">🎱 打彈珠<small>Pinball Marble</small></button>
+  <button class="tab" data-game="ring">⭕ 套圈圈<small>Ring Toss</small></button>
+  <button class="tab" data-game="balloon">🎈 射氣球<small>Balloon Shoot</small></button>
+</div>
+
+<div class="stage"><canvas id="game" width="440" height="640"></canvas></div>
+<div class="msg" id="msg">Tap Launch! 按發射開始</div>
+
+<div class="controls">
+  <button class="btn" id="actionBtn">🚀 Launch 發射</button>
+  <button class="btn ghost" id="resetBtn">↺ Reset 重來</button>
+</div>
+<div class="hint" id="hint"></div>
+<footer>HTML5 • Mobile friendly 手機可玩 • No download 免下載</footer>
+
+<script>
+"use strict";
+const W=440,H=640;
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const scoreEl=document.getElementById("score");
+const bestEl=document.getElementById("best");
+const leftEl=document.getElementById("left");
+const leftPill=document.getElementById("leftPill");
+const msgEl=document.getElementById("msg");
+const hintEl=document.getElementById("hint");
+const actionBtn=document.getElementById("actionBtn");
+
+let game="pinball";
+let score=0;
+let best=Number(localStorage.getItem("nm_best")||0);
+bestEl.textContent=best;
+
+function setMsg(t){msgEl.textContent=t;}
+function addScore(n){
+  score+=n; scoreEl.textContent=score;
+  if(score>best){best=score;bestEl.textContent=best;localStorage.setItem("nm_best",String(best));}
+}
+function setLeft(label,n){
+  leftPill.innerHTML=label+" <b>"+n+"</b>";
+}
+
+/* ---------- shared scenery ---------- */
+function drawSky(top,bottom){
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,top);g.addColorStop(1,bottom);
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // stars
+  ctx.fillStyle="rgba(255,255,255,.7)";
+  for(let i=0;i<40;i++){
+    const x=(i*97)%W, y=(i*53)%180;
+    ctx.fillRect(x,y,2,2);
+  }
+  // lantern strings
+  const cols=["#ff5252","#ffb142","#ff6b9d","#4ecdc4","#ffd166"];
+  for(let row=0;row<2;row++){
+    ctx.strokeStyle="rgba(255,255,255,.35)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(0,26+row*44);
+    ctx.quadraticCurveTo(W/2,66+row*44,W,26+row*44);ctx.stroke();
+    for(let i=0;i<7;i++){
+      const t=(i+0.5)/7;
+      const x=t*W;
+      const y=(26+row*44)+Math.sin(t*Math.PI)*26;
+      ctx.fillStyle=cols[(i+row*2)%cols.length];
+      ctx.beginPath();ctx.ellipse(x,y+12,13,16,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="rgba(255,240,180,.9)";
+      ctx.beginPath();ctx.ellipse(x,y+12,6,9,0,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle="#ffd166";ctx.beginPath();ctx.moveTo(x,y+28);ctx.lineTo(x,y+38);ctx.stroke();
+    }
+  }
+}
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function text(t,x,y,size,color,align){
+  ctx.fillStyle=color||"#fff";ctx.font="800 "+(size||18)+"px system-ui,'Noto Sans TC',sans-serif";
+  ctx.textAlign=align||"center";ctx.textBaseline="middle";ctx.fillText(t,x,y);
+}
+
+/* ================= PINBALL 打彈珠 ================= */
+const pin={
+  balls:10, marble:null, pegs:[], slots:[10,50,100,50,10],
+  init(){
+    this.balls=10;this.marble=null;this.pegs=[];
+    for(let r=0;r<7;r++){
+      const n=6+(r%2);
+      for(let c=0;c<n;c++){
+        const x=44+c*((W-88)/(n-1))+(r%2?0:0);
+        this.pegs.push({x:x,y:190+r*52,r:7,hit:0});
+      }
+    }
+    setLeft("🎱 Balls 彈珠",this.balls);
+    actionBtn.textContent="🚀 Launch 發射彈珠";
+    hintEl.textContent="Launch the marble and land in the 100 slot! 發射彈珠，落入100分格得分最高。";
+    setMsg("Tap Launch! 按發射開始");
+  },
+  launch(){
+    if(this.marble||this.balls<=0){if(this.balls<=0)setMsg("Out of balls! Press Reset 彈珠用完了，按重來");return;}
+    this.balls--;setLeft("🎱 Balls 彈珠",this.balls);
+    this.marble={x:60+Math.random()*(W-120),y:130,vx:(Math.random()*2-1)*2.2,vy:0,r:11,trail:[]};
+    setMsg("Go go go! 彈珠出發！");
+  },
+  update(){
+    const m=this.marble;if(!m)return;
+    m.vy+=0.28;m.x+=m.vx;m.y+=m.vy;
+    m.trail.push({x:m.x,y:m.y});if(m.trail.length>12)m.trail.shift();
+    if(m.x<m.r+8){m.x=m.r+8;m.vx=Math.abs(m.vx)*0.85;}
+    if(m.x>W-m.r-8){m.x=W-m.r-8;m.vx=-Math.abs(m.vx)*0.85;}
+    for(const p of this.pegs){
+      const dx=m.x-p.x,dy=m.y-p.y,d=Math.hypot(dx,dy),min=m.r+p.r;
+      if(d<min&&d>0){
+        const nx=dx/d,ny=dy/d;
+        m.x=p.x+nx*min;m.y=p.y+ny*min;
+        const dot=m.vx*nx+m.vy*ny;
+        m.vx=(m.vx-2*dot*nx)*0.82+(Math.random()-0.5)*0.6;
+        m.vy=(m.vy-2*dot*ny)*0.82;
+        p.hit=8;
+      }
+      if(p.hit>0)p.hit--;
+    }
+    if(m.y>H-78){
+      const slot=Math.min(4,Math.max(0,Math.floor((m.x-10)/((W-20)/5))));
+      const pts=this.slots[slot];
+      addScore(pts);
+      setMsg("+"+pts+" pts! 得到 "+pts+" 分 🎉");
+      this.marble=null;
+      if(this.balls<=0)setTimeout(()=>setMsg("Game over! Score "+score+" 遊戲結束，按重來再玩"),900);
+    }
+  },
+  draw(){
+    drawSky("#2a1660","#160b38");
+    // board
+    ctx.fillStyle="rgba(255,255,255,.07)";roundRect(10,118,W-20,H-128,18);ctx.fill();
+    ctx.strokeStyle="rgba(255,209,102,.6)";ctx.lineWidth=3;roundRect(10,118,W-20,H-128,18);ctx.stroke();
+    text("打彈珠 PINBALL",W/2,142,20,"#ffd166");
+    for(const p of this.pegs){
+      ctx.fillStyle=p.hit>0?"#ffd166":"#4ecdc4";
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r+(p.hit>0?3:0),0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="rgba(255,255,255,.85)";
+      ctx.beginPath();ctx.arc(p.x-2,p.y-2,2.5,0,Math.PI*2);ctx.fill();
+    }
+    // slots
+    const sw=(W-20)/5;
+    const cols=["#57606f","#2ed573","#ff4757","#2ed573","#57606f"];
+    for(let i=0;i<5;i++){
+      ctx.fillStyle=cols[i];roundRect(12+i*sw,H-72,sw-4,58,10);ctx.fill();
+      text(String(this.slots[i]),10+i*sw+sw/2,H-43,22,"#fff");
+    }
+    const m=this.marble;
+    if(m){
+      m.trail.forEach((t,i)=>{
+        ctx.fillStyle="rgba(255,209,102,"+(i/m.trail.length*0.35)+")";
+        ctx.beginPath();ctx.arc(t.x,t.y,m.r*i/m.trail.length,0,Math.PI*2);ctx.fill();
+      });
+      const g=ctx.createRadialGradient(m.x-4,m.y-4,2,m.x,m.y,m.r);
+      g.addColorStop(0,"#ffffff");g.addColorStop(0.4,"#ffd166");g.addColorStop(1,"#e67e22");
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(m.x,m.y,m.r,0,Math.PI*2);ctx.fill();
+    }else if(this.balls>0){
+      text("👇 Launch! 發射",W/2,300,20,"rgba(255,255,255,.75)");
+    }
+  }
+};
+
+/* ================= RING TOSS 套圈圈 ================= */
+const ring={
+  rings:10, flying:null, t:0, prizes:[],
+  init(){
+    this.rings=10;this.flying=null;this.t=0;this.prizes=[];
+    const items=[["🧸",100],["🍺",50],["🧋",80],["🍍",50],["🎁",100],
+                 ["🍢",30],["🧸",80],["🍺",50],["🍍",30],
+                 ["🧋",50],["🎁",80],["🍢",30]];
+    items.forEach((it,i)=>{
+      const row=Math.floor(i/5), col=i%5;
+      const count=row===2?2:5;
+      const x=count===2? W/2+(col-0.5)*150 : 56+col*((W-112)/4);
+      this.prizes.push({x:x,y:230+row*105,emoji:it[0],pts:it[1],won:false});
+    });
+    setLeft("⭕ Rings 圈圈",this.rings);
+    actionBtn.textContent="⭕ Throw 丟圈圈";
+    hintEl.textContent="Aim sweeps left-right, power bar moves too. Tap Throw at the right moment! 瞄準會左右移動，抓準時機丟出圈圈套中獎品。";
+    setMsg("Time your throw! 抓準時機丟圈圈");
+  },
+  aimX(){return W/2+Math.sin(this.t*0.045)*(W/2-50);},
+  power(){return (Math.sin(this.t*0.07)+1)/2;}, // 0..1
+  throwRing(){
+    if(this.flying||this.rings<=0){if(this.rings<=0)setMsg("Out of rings! Press Reset 圈圈用完了，按重來");return;}
+    this.rings--;setLeft("⭕ Rings 圈圈",this.rings);
+    const tx=this.aimX();
+    const ty=470-this.power()*300; // stronger power = farther (higher)
+    this.flying={x:W/2,y:H-60,tx:tx,ty:ty,p:0};
+  },
+  update(){
+    this.t++;
+    const f=this.flying;if(!f)return;
+    f.p+=0.035;
+    f.x=W/2+(f.tx-W/2)*f.p;
+    f.y=(H-60)+(f.ty-(H-60))*f.p-Math.sin(f.p*Math.PI)*70;
+    if(f.p>=1){
+      let bestP=null,bestD=1e9;
+      for(const pr of this.prizes){
+        if(pr.won)continue;
+        const d=Math.hypot(pr.x-f.tx,pr.y-f.ty);
+        if(d<bestD){bestD=d;bestP=pr;}
+      }
+      if(bestP&&bestD<46){
+        bestP.won=true;addScore(bestP.pts);
+        setMsg("Got it! +"+bestP.pts+" 套中了！+"+bestP.pts+" 分 🎉");
+      }else{
+        setMsg("Missed! 差一點，再試一次");
+      }
+      this.flying=null;
+      if(this.rings<=0)setTimeout(()=>setMsg("Game over! Score "+score+" 遊戲結束，按重來再玩"),900);
+    }
+  },
+  draw(){
+    drawSky("#3a1450","#1a0b33");
+    // stall counter
+    ctx.fillStyle="#7b2d4e";ctx.fillRect(0,168,W,14);
+    ctx.fillStyle="rgba(255,255,255,.06)";ctx.fillRect(14,182,W-28,360);
+    text("套圈圈 RING TOSS",W/2,140,20,"#ffd166");
+    for(const pr of this.prizes){
+      // bottle / stand
+      ctx.fillStyle=pr.won?"rgba(255,255,255,.15)":"#2f9e8f";
+      roundRect(pr.x-17,pr.y+16,34,34,7);ctx.fill();
+      ctx.font="34px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
+      ctx.globalAlpha=pr.won?0.25:1;
+      ctx.fillText(pr.emoji,pr.x,pr.y-6);
+      ctx.globalAlpha=1;
+      text(pr.won?"✓":String(pr.pts),pr.x,pr.y+33,14,pr.won?"#2ed573":"#fff");
+    }
+    // aim guide
+    if(!this.flying&&this.rings>0){
+      const ax=this.aimX(), ay=470-this.power()*300;
+      ctx.strokeStyle="rgba(255,209,102,.9)";ctx.lineWidth=2;ctx.setLineDash([6,6]);
+      ctx.beginPath();ctx.arc(ax,ay,26,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+      text("◎",ax,ay,20,"#ffd166");
+    }
+    // power bar
+    ctx.fillStyle="rgba(255,255,255,.15)";roundRect(40,H-112,W-80,16,8);ctx.fill();
+    const pg=ctx.createLinearGradient(40,0,W-40,0);
+    pg.addColorStop(0,"#2ed573");pg.addColorStop(0.6,"#ffd166");pg.addColorStop(1,"#ff4757");
+    ctx.fillStyle=pg;roundRect(40,H-112,(W-80)*this.power(),16,8);ctx.fill();
+    text("POWER 力道",W/2,H-128,13,"rgba(255,255,255,.85)");
+    // hand ring / flying ring
+    const f=this.flying;
+    const rx=f?f.x:W/2, ry=f?f.y:H-58, rr=f?30-14*f.p:30;
+    ctx.strokeStyle="#ff6b9d";ctx.lineWidth=7;
+    ctx.beginPath();ctx.ellipse(rx,ry,rr,rr*0.42,0,0,Math.PI*2);ctx.stroke();
+    ctx.strokeStyle="rgba(255,255,255,.7)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.ellipse(rx,ry-2,rr,rr*0.42,0,Math.PI,Math.PI*1.6);ctx.stroke();
+  }
+};
+
+/* ================= BALLOON 射氣球 ================= */
+const balloon={
+  time:30, running:false, balloons:[], pops:[], spawn:0, last:0,
+  init(){
+    this.time=30;this.running=false;this.balloons=[];this.pops=[];this.spawn=0;
+    setLeft("⏱ Time 時間",this.time+"s");
+    actionBtn.textContent="🎈 Start 開始射氣球";
+    hintEl.textContent="Tap balloons to pop them in 30 seconds! Golden = 50 pts. 30秒內點破氣球，金色氣球50分。";
+    setMsg("Press Start! 按開始");
+  },
+  start(){
+    if(this.running)return;
+    if(this.time<=0)this.time=30;
+    this.running=true;this.last=performance.now();
+    actionBtn.textContent="🎈 Popping… 射擊中";
+    setMsg("Pop them all! 快點破氣球！");
+  },
+  spawnBalloon(){
+    const cols=["#ff4757","#ffa502","#2ed573","#1e90ff","#eccc68","#ff6b9d"];
+    const golden=Math.random()<0.12;
+    this.balloons.push({
+      x:40+Math.random()*(W-80), y:H+40,
+      r:golden?24:26+Math.random()*10,
+      vy:1.4+Math.random()*1.6, sway:Math.random()*Math.PI*2,
+      color:golden?"#ffd700":cols[Math.floor(Math.random()*cols.length)],
+      pts:golden?50:10
+    });
+  },
+  update(now){
+    if(!this.running)return;
+    const dt=Math.min(0.05,(now-this.last)/1000);this.last=now;
+    this.time-=dt;
+    if(this.time<=0){
+      this.time=0;this.running=false;
+      actionBtn.textContent="🎈 Start Again 再玩一次";
+      setMsg("Time up! Score "+score+" 時間到！按重來或再玩一次");
+    }
+    setLeft("⏱ Time 時間",Math.ceil(this.time)+"s");
+    this.spawn-=dt;
+    if(this.spawn<=0){this.spawnBalloon();this.spawn=0.55;}
+    for(const b of this.balloons){b.y-=b.vy;b.sway+=0.04;b.x+=Math.sin(b.sway)*0.7;}
+    this.balloons=this.balloons.filter(b=>b.y>-60);
+    for(const p of this.pops)p.t++;
+    this.pops=this.pops.filter(p=>p.t<22);
+  },
+  tap(x,y){
+    if(!this.running)return;
+    for(let i=this.balloons.length-1;i>=0;i--){
+      const b=this.balloons[i];
+      if(Math.hypot(x-b.x,y-b.y)<b.r+8){
+        this.balloons.splice(i,1);
+        addScore(b.pts);
+        this.pops.push({x:b.x,y:b.y,color:b.color,pts:b.pts,t:0});
+        setMsg("Pop! +"+b.pts+" 射中！+"+b.pts+" 分 💥");
+        return;
+      }
+    }
+  },
+  draw(){
+    drawSky("#12275e","#0b1233");
+    text("射氣球 BALLOON SHOOT",W/2,140,20,"#ffd166");
+    // stall awning
+    for(let i=0;i<8;i++){
+      ctx.fillStyle=i%2?"#ff4757":"#ffffff";
+      ctx.beginPath();ctx.moveTo(i*W/8,168);ctx.lineTo((i+1)*W/8,168);
+      ctx.lineTo((i+0.5)*W/8,196);ctx.closePath();ctx.fill();
+    }
+    for(const b of this.balloons){
+      ctx.strokeStyle="rgba(255,255,255,.6)";ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(b.x,b.y+b.r);
+      ctx.quadraticCurveTo(b.x+6,b.y+b.r+22,b.x,b.y+b.r+40);ctx.stroke();
+      const g=ctx.createRadialGradient(b.x-b.r*0.35,b.y-b.r*0.4,4,b.x,b.y,b.r);
+      g.addColorStop(0,"#ffffff");g.addColorStop(0.35,b.color);g.addColorStop(1,b.color);
+      ctx.fillStyle=g;
+      ctx.beginPath();ctx.ellipse(b.x,b.y,b.r*0.85,b.r,0,0,Math.PI*2);ctx.fill();
+      if(b.pts===50)text("★50",b.x,b.y,15,"#7a5200");
+    }
+    for(const p of this.pops){
+      ctx.strokeStyle=p.color;ctx.lineWidth=3;
+      for(let i=0;i<8;i++){
+        const a=i/8*Math.PI*2, d=8+p.t*1.8;
+        ctx.beginPath();
+        ctx.moveTo(p.x+Math.cos(a)*d,p.y+Math.sin(a)*d);
+        ctx.lineTo(p.x+Math.cos(a)*(d+9),p.y+Math.sin(a)*(d+9));
+        ctx.stroke();
+      }
+      text("+"+p.pts,p.x,p.y-26-p.t,18,"#ffd166");
+    }
+    if(!this.running&&this.time===30)text("👇 Press Start 按開始",W/2,360,20,"rgba(255,255,255,.8)");
+  }
+};
+
+const games={pinball:pin,ring:ring,balloon:balloon};
+
+function switchGame(name){
+  game=name;
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.game===name));
+  games[name].init();
+}
+document.querySelectorAll(".tab").forEach(t=>{
+  t.addEventListener("click",()=>switchGame(t.dataset.game));
+});
+actionBtn.addEventListener("click",()=>{
+  if(game==="pinball")pin.launch();
+  else if(game==="ring")ring.throwRing();
+  else balloon.start();
+});
+document.getElementById("resetBtn").addEventListener("click",()=>{
+  score=0;scoreEl.textContent=0;
+  games[game].init();
+});
+function canvasPos(e){
+  const r=canvas.getBoundingClientRect();
+  const cx=(e.touches?e.touches[0].clientX:e.clientX);
+  const cy=(e.touches?e.touches[0].clientY:e.clientY);
+  return {x:(cx-r.left)*W/r.width,y:(cy-r.top)*H/r.height};
+}
+canvas.addEventListener("pointerdown",e=>{
+  const p=canvasPos(e);
+  if(game==="balloon")balloon.tap(p.x,p.y);
+  else if(game==="pinball")pin.launch();
+  else ring.throwRing();
+});
+
+function loop(now){
+  if(game==="pinball"){pin.update();pin.draw();}
+  else if(game==="ring"){ring.update();ring.draw();}
+  else{balloon.update(now||performance.now());balloon.draw();}
+  requestAnimationFrame(loop);
+}
+switchGame("pinball");
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
